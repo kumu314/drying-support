@@ -74,7 +74,7 @@ python tools/make_results.py          :: 汇总 results.json 与论文表格
 python tools/make_figs.py             :: 生成正文图件
 python tools/make_schematic_figs.py   :: 生成机理示意图与求解流程图
 python probQ/make_fig.py              :: 生成品质模块图
-python tools/run_e2e.py               :: 端到端复跑并逐位比对论文口径
+python tools/run_e2e.py --air "<附件1.xlsx 路径>" --radius "<附件2.xlsx 路径>"
 ```
 
 `probQ/solve.py` 另支持 `--cache <prob2 生成的 .npz>`，复用问题二时程可免去重算。
