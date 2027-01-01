@@ -84,6 +84,13 @@ def main():
                     help="保留干净目录（默认结束后删除）")
     a = ap.parse_args()
 
+    # Child processes execute in the clean directory, not the caller's working directory.
+    for name in ("air", "radius"):
+        source = os.path.abspath(getattr(a, name))
+        if not os.path.isfile(source):
+            ap.error(f"--{name} input file not found: {source}")
+        setattr(a, name, source)
+
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     clean = os.path.join(os.path.dirname(PKG), f"_e2e_clean_{stamp}")
     if os.path.exists(clean):
@@ -123,19 +130,25 @@ def main():
             hashes[rel] = md5(p)
     diffs = []
     rj = os.path.join(clean, "results.json")
-    if os.path.exists(rj):
+    results_error = None
+    try:
+        with open(rj, encoding="utf-8") as handle:
+            res = json.load(handle)
         hashes["results.json"] = md5(rj)
-        res = json.load(open(rj, encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        results_error = f"未能读取 results.json，未核对数值：{e}"
+    else:
         for key, exp in EXPECTED.items():
             try:
                 got = float(get(res, key))
-            except Exception as e:
-                diffs.append((key, exp, f"missing ({e})"))
+            except (KeyError, TypeError, ValueError) as e:
+                diffs.append((key, exp, f"missing/invalid ({e})"))
                 continue
             if got != exp:
                 diffs.append((key, exp, got))
 
-    ok_all = all(x[3] for x in rows) and not diffs
+    ok_all = (len(rows) == len(STEPS) and all(x[3] for x in rows)
+              and results_error is None and not diffs)
     lines = [
         "# 端到端可运行性验证（e2e reproduce）", "",
         f"- 时间：{datetime.now().isoformat(timespec='seconds')}",
@@ -152,7 +165,9 @@ def main():
     lines += ["", "## 产物哈希（md5）", ""]
     lines += [f"- `{k}` = `{v}`" for k, v in hashes.items()]
     lines += ["", "## 与论文口径数字比对（要求逐位一致）", ""]
-    if diffs:
+    if results_error is not None:
+        lines.append(results_error)
+    elif diffs:
         lines += ["| 键 | 论文口径 | 干净复跑 | ", "|---|---|---|"]
         lines += [f"| {k} | {e} | {g} |" for k, e, g in diffs]
     else:
